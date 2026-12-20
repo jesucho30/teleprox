@@ -8,6 +8,8 @@ const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const DEFAULTS = {
   fontSize: 40, speed: 110, lineHeight: 1.35, margin: 8, prompterHeight: 45, bgOpacity: 0.35,
   guidePos: 22, align: 'left', textColor: '#ffffff', countdown: '3', quality: '1080', orientation: 'vertical', zoom: 1,
+  musicVol: 0.35, voiceVol: 1, musicStart: 0, musicMonitor: false, musicLoop: true,
+  fxBright: 1, fxContrast: 1, fxSat: 1, fxWarm: 0, fxSmooth: 0, fxSepia: 0, fxPreset: 'normal',
   mirrorText: false, flipText: false, autoScroll: true, showGuide: true, mirrorPreview: true,
   voiceMode: false, voiceThreshold: 0.06, facing: 'user', barCollapsed: false,
 };
@@ -38,15 +40,18 @@ function setCurrent(id) { currentId = id; sessionStorage.setItem('teleprox.curre
 const db = (() => {
   let p;
   const open = () => p ??= new Promise((res, rej) => {
-    const r = indexedDB.open('teleprox', 1);
-    r.onupgradeneeded = () => r.result.createObjectStore('videos', { keyPath: 'id' });
+    const r = indexedDB.open('teleprox', 2);
+    r.onupgradeneeded = () => {
+      if (!r.result.objectStoreNames.contains('videos')) r.result.createObjectStore('videos', { keyPath: 'id' });
+      if (!r.result.objectStoreNames.contains('music')) r.result.createObjectStore('music', { keyPath: 'id' });
+    };
     r.onsuccess = () => res(r.result);
     r.onerror = () => rej(r.error);
   });
-  const tx = async (mode, fn) => {
+  const tx = async (mode, fn, store = 'videos') => {
     const d = await open();
     return new Promise((res, rej) => {
-      const t = d.transaction('videos', mode); const st = t.objectStore('videos');
+      const t = d.transaction(store, mode); const st = t.objectStore(store);
       const out = fn(st);
       t.oncomplete = () => res(out && 'result' in out ? out.result : out);
       t.onerror = () => rej(t.error);
@@ -57,6 +62,9 @@ const db = (() => {
     del: id => tx('readwrite', st => st.delete(id)),
     get: id => tx('readonly', st => st.get(id)),
     all: () => tx('readonly', st => st.getAll()),
+    musicGet: () => tx('readonly', st => st.get('current'), 'music'),
+    musicPut: v => tx('readwrite', st => st.put(Object.assign({ id: 'current' }, v)), 'music'),
+    musicDel: () => tx('readwrite', st => st.delete('current'), 'music'),
   };
 })();
 if (navigator.storage?.persist) navigator.storage.persist().catch(() => {});
@@ -240,8 +248,52 @@ function drawStage() {
     sctx.fillStyle = 'rgba(0,0,0,.35)'; sctx.fillRect(0, 0, W, H);
   }
   sctx.imageSmoothingQuality = 'high';
+  if (FILTER_OK) sctx.filter = fxFilter();
   sctx.drawImage(cam, dx, dy, dw, dh);
+  if (FILTER_OK) sctx.filter = 'none';
+  const x0 = Math.max(0, dx), y0 = Math.max(0, dy), x1 = Math.min(W, dx + dw), y1 = Math.min(H, dy + dh);
+  if (settings.fxSmooth > 0.01) {
+    // suavizado: copia reducida y difuminada encima, con transparencia
+    if (softCv.width !== Math.round(W / 4) || softCv.height !== Math.round(H / 4)) { softCv.width = Math.round(W / 4); softCv.height = Math.round(H / 4); }
+    if (FILTER_OK) softCtx.filter = 'blur(2px)';
+    softCtx.drawImage(stage, 0, 0, softCv.width, softCv.height);
+    sctx.globalAlpha = settings.fxSmooth * 0.55;
+    sctx.drawImage(softCv, x0 / 4, y0 / 4, (x1 - x0) / 4, (y1 - y0) / 4, x0, y0, x1 - x0, y1 - y0);
+    sctx.globalAlpha = 1;
+  }
+  if (Math.abs(settings.fxWarm) > 0.01) {
+    sctx.globalCompositeOperation = 'soft-light';
+    sctx.globalAlpha = Math.abs(settings.fxWarm) * 0.6;
+    sctx.fillStyle = settings.fxWarm > 0 ? '#ff8a00' : '#0077ff';
+    sctx.fillRect(x0, y0, x1 - x0, y1 - y0);
+    sctx.globalAlpha = 1; sctx.globalCompositeOperation = 'source-over';
+  }
 }
+const FILTER_OK = 'filter' in CanvasRenderingContext2D.prototype;
+const softCv = document.createElement('canvas'), softCtx = softCv.getContext('2d');
+function fxFilter() {
+  const f = [];
+  if (settings.fxBright !== 1) f.push(`brightness(${settings.fxBright})`);
+  if (settings.fxContrast !== 1) f.push(`contrast(${settings.fxContrast})`);
+  if (settings.fxSat !== 1) f.push(`saturate(${settings.fxSat})`);
+  if (settings.fxSepia > 0) f.push(`sepia(${settings.fxSepia})`);
+  return f.join(' ') || 'none';
+}
+const FX_PRESETS = {
+  normal: { fxBright: 1, fxContrast: 1, fxSat: 1, fxWarm: 0, fxSmooth: 0, fxSepia: 0 },
+  vivid:  { fxBright: 1.04, fxContrast: 1.12, fxSat: 1.45, fxWarm: 0.1, fxSmooth: 0, fxSepia: 0 },
+  warm:   { fxBright: 1.05, fxContrast: 1.02, fxSat: 1.1, fxWarm: 0.55, fxSmooth: 0.15, fxSepia: 0 },
+  cool:   { fxBright: 1.02, fxContrast: 1.06, fxSat: 0.95, fxWarm: -0.5, fxSmooth: 0, fxSepia: 0 },
+  soft:   { fxBright: 1.08, fxContrast: 0.92, fxSat: 1.05, fxWarm: 0.15, fxSmooth: 0.6, fxSepia: 0 },
+  bw:     { fxBright: 1.02, fxContrast: 1.15, fxSat: 0, fxWarm: 0, fxSmooth: 0, fxSepia: 0 },
+  sepia:  { fxBright: 1.03, fxContrast: 1.05, fxSat: 0.9, fxWarm: 0.1, fxSmooth: 0.1, fxSepia: 0.8 },
+};
+function applyPreset(name) {
+  Object.assign(settings, FX_PRESETS[name], { fxPreset: name }); saveSettings(); applySettings();
+}
+$$('#fx-presets button').forEach(b => b.addEventListener('click', () => applyPreset(b.dataset.p)));
+$('#btn-fx-reset').onclick = () => applyPreset('normal');
+if (!FILTER_OK) $('#fx-unsupported').classList.remove('hidden');
 function setZoom(z, announce) {
   const { min } = zoomLimits();
   settings.zoom = Math.round(Math.min(3, Math.max(min, z)) * 100) / 100;
@@ -299,7 +351,7 @@ function enterStudio() {
   applySettings();
   scrollPos = 0; $('#prompter-scroll').scrollTop = 0;
   setPlaying(false);
-  startCamera(); requestWakeLock();
+  startCamera(); requestWakeLock(); loadSavedMusic();
   requestAnimationFrame(loop);
 }
 function leaveStudio() {
@@ -307,7 +359,7 @@ function leaveStudio() {
   if (recorder && recorder.state !== 'inactive') stopRecording();
   cancelCountdown();
   inStudio = false; setPlaying(false); stopCamera();
-  $('#sheet').classList.add('hidden');
+  closeSheets(); musicEl?.pause();
   wakeLock?.release().catch(() => {}); wakeLock = null;
 }
 $('#btn-studio-back').onclick = () => {
@@ -345,6 +397,10 @@ function applySettings() {
   stage.classList.toggle('mirror', settings.facing === 'user' && settings.mirrorPreview);
   $('#btn-orient').classList.toggle('h', settings.orientation === 'horizontal');
   $('#orient-label').textContent = settings.orientation === 'horizontal' ? 'Horizontal' : 'Vertical';
+  $$('#fx-presets button').forEach(b => b.classList.toggle('on', b.dataset.p === settings.fxPreset));
+  $('#btn-fx').classList.toggle('active', settings.fxPreset !== 'normal');
+  $('#btn-music').classList.toggle('active', !!musicEl);
+  updateGains();
   updateZoomUI();
   syncSheet();
 }
@@ -408,9 +464,91 @@ function setupAudioMeter() {
     srcNode = audioCtx.createMediaStreamSource(stream);
     analyser = audioCtx.createAnalyser(); analyser.fftSize = 2048;
     srcNode.connect(analyser);
+    ensureMix(); srcNode.connect(micGain);
     if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
   } catch { analyser = null; }
 }
+
+/* ================= Música de fondo (mezclada en la grabación) ================= */
+let mixDest = null, micGain = null, musicGain = null, monitorGain = null;
+let musicEl = null, musicUrl = null, musicNode = null, musicName = '', previewing = false, musicLoaded = false;
+function ensureMix() {
+  audioCtx ??= new (window.AudioContext || window.webkitAudioContext)();
+  if (mixDest) return;
+  mixDest = audioCtx.createMediaStreamDestination();
+  micGain = audioCtx.createGain(); micGain.connect(mixDest);
+  musicGain = audioCtx.createGain(); musicGain.connect(mixDest);
+  monitorGain = audioCtx.createGain(); monitorGain.gain.value = 0; monitorGain.connect(audioCtx.destination);
+  updateGains();
+}
+function updateGains() {
+  if (!mixDest) return;
+  const t = audioCtx.currentTime;
+  micGain.gain.setTargetAtTime(settings.voiceVol, t, 0.03);
+  musicGain.gain.setTargetAtTime(settings.musicVol, t, 0.03);
+  const recording = recorder?.state === 'recording';
+  const hear = previewing || (recording && settings.musicMonitor);
+  monitorGain.gain.setTargetAtTime(hear ? Math.min(1, settings.musicVol * 1.5) : 0, t, 0.03);
+  if (musicEl) musicEl.loop = settings.musicLoop;
+}
+function setMusic(blob, name) {
+  clearMusic(false);
+  ensureMix();
+  musicUrl = URL.createObjectURL(blob); musicName = name;
+  musicEl = new Audio(); musicEl.src = musicUrl; musicEl.preload = 'auto'; musicEl.loop = settings.musicLoop;
+  musicNode = audioCtx.createMediaElementSource(musicEl);
+  musicNode.connect(musicGain); musicNode.connect(monitorGain);
+  musicEl.addEventListener('loadedmetadata', () => {
+    const max = Math.max(0, Math.floor(musicEl.duration - 1));
+    $('#music-start').max = isFinite(max) ? max : 300;
+    if (settings.musicStart > max) { settings.musicStart = 0; saveSettings(); syncSheet(); }
+  });
+  musicEl.addEventListener('ended', () => { if (previewing) stopPreview(); });
+  $('#music-name').textContent = '🎵 ' + name;
+  $('#music-info').classList.remove('hidden');
+  $('#btn-pick-music').textContent = 'Cambiar canción';
+  applySettings();
+}
+function clearMusic(forget = true) {
+  stopPreview();
+  if (musicEl) { musicEl.pause(); try { musicNode.disconnect(); } catch {} }
+  if (musicUrl) URL.revokeObjectURL(musicUrl);
+  musicEl = musicNode = musicUrl = null; musicName = '';
+  $('#music-info').classList.add('hidden');
+  $('#btn-pick-music').textContent = 'Elegir canción del teléfono';
+  if (forget) { db.musicDel().catch(() => {}); applySettings(); }
+}
+function stopPreview() {
+  if (!previewing) return;
+  previewing = false; musicEl?.pause();
+  $('#btn-music-preview').textContent = '▶ Escuchar'; updateGains();
+}
+async function loadSavedMusic() {
+  if (musicLoaded) return; musicLoaded = true;
+  try { const m = await db.musicGet(); if (m?.blob) setMusic(m.blob, m.name); } catch {}
+}
+$('#btn-music').onclick = () => { loadSavedMusic(); syncSheet(); $('#sheet-music').classList.remove('hidden'); };
+$('#btn-fx').onclick = () => { syncSheet(); $('#sheet-fx').classList.remove('hidden'); $('#screen-studio').classList.add('fx-open'); };
+$('#btn-pick-music').onclick = () => $('#music-file').click();
+$('#music-file').addEventListener('change', async e => {
+  const f = e.target.files?.[0]; e.target.value = '';
+  if (!f) return;
+  if (recorder?.state === 'recording') return toast('Cambia la canción cuando no estés grabando');
+  settings.musicStart = 0; saveSettings();
+  setMusic(f, f.name.replace(/\.[^.]+$/, ''));
+  db.musicPut({ blob: f, name: f.name.replace(/\.[^.]+$/, '') }).catch(() => toast('No se pudo guardar la canción para la próxima vez'));
+  toast('Canción lista: sonará en tu próxima grabación');
+});
+$('#btn-music-remove').onclick = () => { clearMusic(true); toast('Música quitada'); };
+$('#btn-music-preview').onclick = async () => {
+  if (!musicEl) return;
+  if (previewing) return stopPreview();
+  if (audioCtx.state === 'suspended') await audioCtx.resume().catch(() => {});
+  musicEl.currentTime = settings.musicStart;
+  previewing = true; updateGains();
+  musicEl.play().catch(() => { previewing = false; toast('No se pudo reproducir la canción'); });
+  $('#btn-music-preview').textContent = '❚❚ Detener';
+};
 function teardownAudioMeter() { try { srcNode?.disconnect(); } catch {} srcNode = null; analyser = null; level = 0; }
 document.addEventListener('pointerdown', () => { if (audioCtx?.state === 'suspended') audioCtx.resume().catch(() => {}); }, true);
 function updateMeter() {
@@ -465,7 +603,13 @@ function startRecording() {
   const mime = pickMime();
   if (mime === null) return toast('Este navegador no puede grabar video');
   const q = { '720': 4e6, '1080': 8e6 }[settings.quality];
-  const recStream = stageStream ? new MediaStream([...stageStream.getVideoTracks(), ...stream.getAudioTracks()]) : stream;
+  stopPreview();
+  if (audioCtx?.state === 'suspended') audioCtx.resume().catch(() => {});
+  const mixOK = mixDest && audioCtx?.state === 'running' && micGain && srcNode;
+  if (musicEl && !mixOK) toast('No se pudo mezclar la música; se grabará solo tu voz');
+  const audioTracks = mixOK ? mixDest.stream.getAudioTracks() : stream.getAudioTracks();
+  const recStream = stageStream ? new MediaStream([...stageStream.getVideoTracks(), ...audioTracks])
+    : new MediaStream([...stream.getVideoTracks(), ...audioTracks]);
   try { recorder = new MediaRecorder(recStream, mime ? { mimeType: mime, videoBitsPerSecond: q } : undefined); }
   catch { recorder = new MediaRecorder(recStream); }
   recMime = recorder.mimeType || mime || 'video/webm';
@@ -474,6 +618,8 @@ function startRecording() {
   recorder.onstop = finishRecording;
   recorder.start(1000);
   recStart = performance.now();
+  if (musicEl && mixOK) { musicEl.currentTime = settings.musicStart; musicEl.loop = settings.musicLoop; musicEl.play().catch(() => {}); }
+  setTimeout(updateGains, 0);
   recThumb = grabThumb();
   $('#btn-rec').classList.add('recording'); $('#rec-time').classList.add('live'); $('#btn-orient').disabled = true;
   recTimer = setInterval(() => $('#rec-time').textContent = fmtTime((performance.now() - recStart) / 1000), 250);
@@ -482,7 +628,9 @@ function startRecording() {
 function stopRecording() {
   if (!recorder || recorder.state === 'inactive') return;
   recorder.stop();
+  musicEl?.pause();
   clearInterval(recTimer);
+  setTimeout(updateGains, 0);
   $('#btn-rec').classList.remove('recording'); $('#rec-time').classList.remove('live'); $('#btn-orient').disabled = false;
   setPlaying(false);
 }
@@ -553,26 +701,33 @@ $('#btn-save-device').onclick = async () => {
 /* ================= Hoja de ajustes ================= */
 $('#btn-settings').onclick = () => { syncSheet(); $('#sheet').classList.remove('hidden'); };
 $('#btn-sheet-close').onclick = () => $('#sheet').classList.add('hidden');
-$('#sheet').addEventListener('click', e => { if (e.target.id === 'sheet') $('#sheet').classList.add('hidden'); });
+$$('.sheet').forEach(sh => sh.addEventListener('click', e => { if (e.target === sh) { sh.classList.add('hidden'); if (sh.id === 'sheet-music') stopPreview(); } }));
+$$('.sheet-x').forEach(b => b.addEventListener('click', () => { b.closest('.sheet').classList.add('hidden'); stopPreview(); }));
+const closeSheets = () => { $$('.sheet').forEach(s => s.classList.add('hidden')); stopPreview(); };
+new MutationObserver(() => $('#screen-studio').classList.toggle('fx-open', !$('#sheet-fx').classList.contains('hidden'))).observe($('#sheet-fx'), { attributes: true, attributeFilter: ['class'] });
 const fmtOut = {
   fontSize: v => v + ' px', speed: v => v, lineHeight: v => (+v).toFixed(2), margin: v => v + '%', prompterHeight: v => v + '%',
-  bgOpacity: v => Math.round(v * 100) + '%', zoom: v => (+v).toFixed(2) + 'x', guidePos: v => v + '%', voiceThreshold: v => (+v).toFixed(2),
+  bgOpacity: v => Math.round(v * 100) + '%', musicVol: v => Math.round(v * 100) + '%', voiceVol: v => Math.round(v * 100) + '%',
+  musicStart: v => fmtTime(v), fxBright: v => Math.round(v * 100) + '%', fxContrast: v => Math.round(v * 100) + '%',
+  fxSat: v => Math.round(v * 100) + '%', fxWarm: v => (v > 0 ? '+' : '') + Math.round(v * 100), fxSmooth: v => Math.round(v * 100) + '%',
+  fxSepia: v => Math.round(v * 100) + '%', zoom: v => (+v).toFixed(2) + 'x', guidePos: v => v + '%', voiceThreshold: v => (+v).toFixed(2),
 };
 function syncSheet() {
-  $$('#sheet [data-key]').forEach(el => {
+  $$('.sheet [data-key]').forEach(el => {
     const k = el.dataset.key;
     if (el.type === 'checkbox') el.checked = !!settings[k];
     else if (el.type === 'range') el.value = settings[k];
     else if (el.classList.contains('seg')) $$('button', el).forEach(b => b.classList.toggle('on', b.dataset.v === String(settings[k])));
   });
-  $$('#sheet output[data-for]').forEach(o => o.textContent = fmtOut[o.dataset.for](settings[o.dataset.for]));
+  $$('.sheet output[data-for]').forEach(o => o.textContent = fmtOut[o.dataset.for](settings[o.dataset.for]));
 }
-$$('#sheet input[data-key]').forEach(el => el.addEventListener('input', () => {
+$$('.sheet input[data-key]').forEach(el => el.addEventListener('input', () => {
   const k = el.dataset.key;
   settings[k] = el.type === 'checkbox' ? el.checked : parseFloat(el.value);
+  if (k.startsWith('fx')) settings.fxPreset = 'custom';
   saveSettings(); applySettings();
 }));
-$$('#sheet .seg').forEach(seg => $$('button', seg).forEach(b => b.addEventListener('click', () => {
+$$('.sheet .seg').forEach(seg => $$('button', seg).forEach(b => b.addEventListener('click', () => {
   const k = seg.dataset.key; const prevQ = settings.quality;
   if (k === 'orientation') return setOrientation(b.dataset.v);
   settings[k] = b.dataset.v; saveSettings(); applySettings();
@@ -597,7 +752,7 @@ document.addEventListener('keydown', e => {
   else if (k === 'PageDown' || k === 'ArrowRight') { e.preventDefault(); scroller.scrollTop += scroller.clientHeight * 0.5; scrollPos = scroller.scrollTop; }
   else if (k === 'PageUp' || k === 'ArrowLeft') { e.preventDefault(); scroller.scrollTop -= scroller.clientHeight * 0.5; scrollPos = scroller.scrollTop; }
   else if (k === 'r' || k === 'R') $('#btn-rec').click();
-  else if (k === 'Escape') $('#sheet').classList.add('hidden');
+  else if (k === 'Escape') closeSheets();
 });
 
 /* ================= Instalación (PWA) ================= */

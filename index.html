@@ -81,7 +81,11 @@
   <div id="countdown" class="countdown hidden">3</div>
 
   <div class="studio-side">
-    <button id="btn-voice" class="icon-btn round" type="button" aria-label="Control por voz" title="Desplazar al hablar">🎙</button>
+    <div class="side-btns">
+      <button id="btn-music" class="icon-btn round" type="button" aria-label="Música de fondo" title="Música de fondo">🎵</button>
+      <button id="btn-fx" class="icon-btn round" type="button" aria-label="Efectos de imagen" title="Efectos de imagen">✨</button>
+      <button id="btn-voice" class="icon-btn round" type="button" aria-label="Control por voz" title="Desplazar al hablar">🎙</button>
+    </div>
     <div class="meter"><div id="meter-fill"></div><div id="meter-th"></div></div>
   </div>
 
@@ -108,6 +112,56 @@
       <span id="rec-time" class="rec-time">00:00</span>
       <button id="btn-rec" class="rec-btn" type="button" aria-label="Grabar"><span></span></button>
       <button id="btn-flip" class="icon-btn" type="button" aria-label="Cambiar cámara">⟲</button>
+    </div>
+  </div>
+
+  <!-- Música -->
+  <div id="sheet-music" class="sheet hidden" role="dialog" aria-label="Música de fondo">
+    <div class="sheet-card">
+      <div class="sheet-head"><b>🎵 Música de fondo</b><button class="icon-btn sheet-x" type="button" aria-label="Cerrar">✕</button></div>
+      <div class="sheet-body">
+        <input type="file" id="music-file" accept="audio/*" hidden>
+        <button id="btn-pick-music" class="btn primary block" type="button">Elegir canción del teléfono</button>
+        <div id="music-info" class="music-info hidden">
+          <span id="music-name" class="music-name"></span>
+          <div class="music-actions">
+            <button id="btn-music-preview" class="btn ghost" type="button">▶ Escuchar</button>
+            <button id="btn-music-remove" class="btn ghost danger" type="button">Quitar</button>
+          </div>
+        </div>
+        <label class="row"><span>Volumen de la música <output data-for="musicVol"></output></span><input type="range" data-key="musicVol" min="0" max="1.5" step="0.05"></label>
+        <label class="row"><span>Volumen de tu voz <output data-for="voiceVol"></output></span><input type="range" data-key="voiceVol" min="0" max="2" step="0.05"></label>
+        <label class="row"><span>Empezar la canción en <output data-for="musicStart"></output></span><input id="music-start" type="range" data-key="musicStart" min="0" max="300" step="1"></label>
+        <label class="row check"><span>Escuchar la música mientras grabo (mejor con audífonos)</span><input type="checkbox" data-key="musicMonitor"></label>
+        <label class="row check"><span>Repetir la canción si el video es más largo</span><input type="checkbox" data-key="musicLoop"></label>
+        <p class="muted small">La canción empieza cuando inicias la grabación y queda mezclada dentro del video. Si la escuchas por el altavoz mientras grabas, el micrófono también la capta; con audífonos queda más limpia.</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Efectos -->
+  <div id="sheet-fx" class="sheet sheet-light hidden" role="dialog" aria-label="Efectos de imagen">
+    <div class="sheet-card">
+      <div class="sheet-head"><b>✨ Efectos de imagen</b><button class="icon-btn sheet-x" type="button" aria-label="Cerrar">✕</button></div>
+      <div class="sheet-body">
+        <div class="presets" id="fx-presets">
+          <button data-p="normal" type="button">Normal</button>
+          <button data-p="vivid" type="button">Vívido</button>
+          <button data-p="warm" type="button">Cálido</button>
+          <button data-p="cool" type="button">Frío</button>
+          <button data-p="soft" type="button">Suave</button>
+          <button data-p="bw" type="button">B/N</button>
+          <button data-p="sepia" type="button">Sepia</button>
+        </div>
+        <label class="row"><span>Brillo <output data-for="fxBright"></output></span><input type="range" data-key="fxBright" min="0.5" max="1.6" step="0.01"></label>
+        <label class="row"><span>Contraste <output data-for="fxContrast"></output></span><input type="range" data-key="fxContrast" min="0.5" max="1.6" step="0.01"></label>
+        <label class="row"><span>Saturación (color) <output data-for="fxSat"></output></span><input type="range" data-key="fxSat" min="0" max="2" step="0.01"></label>
+        <label class="row"><span>Calidez (frío ↔ cálido) <output data-for="fxWarm"></output></span><input type="range" data-key="fxWarm" min="-1" max="1" step="0.01"></label>
+        <label class="row"><span>Suavizar piel <output data-for="fxSmooth"></output></span><input type="range" data-key="fxSmooth" min="0" max="1" step="0.01"></label>
+        <label class="row"><span>Sepia <output data-for="fxSepia"></output></span><input type="range" data-key="fxSepia" min="0" max="1" step="0.01"></label>
+        <button id="btn-fx-reset" class="btn ghost block" type="button">Quitar efectos</button>
+        <p id="fx-unsupported" class="muted small hidden">Este navegador no admite brillo, contraste ni color en la grabación; solo funcionan calidez y suavizado.</p>
+      </div>
     </div>
   </div>
 

@@ -8,6 +8,8 @@ Teleprompter con cámara selfie como app web instalable (PWA). Sin servidor: gui
 - Scroll automático, velocidad −/+ (mantén presionado para cambiar rápido), tocar el texto pausa o reanuda, arrastrar mueve el texto.
 - Video vertical (9:16) u horizontal (16:9), y zoom: botones "Ver todo · 1x · 1.5x · 2x" o pellizcando la imagen.
 - Ajustes: tamaño de letra, velocidad, interlineado, márgenes, alto del área de texto, oscurecer fondo, posición de la línea de lectura, alineación, color, espejo horizontal o vertical (para vidrio reflector), cuenta regresiva, calidad 720p/1080p.
+- Música de fondo: elige una canción del teléfono; se mezcla dentro del video con volumen de música y de voz por separado, punto de inicio y repetición.
+- Efectos de imagen: brillo, contraste, saturación, calidez, suavizar piel, sepia y filtros listos (Vívido, Cálido, Frío, Suave, B/N, Sepia).
 - Modo voz: el texto avanza solo cuando hablas (medidor de micrófono con sensibilidad ajustable).
 - La pantalla no se apaga mientras estás en el estudio.
 - Videos guardados en el teléfono (IndexedDB), con galería, reproducción, borrar y "Guardar en el teléfono" (menú compartir → Fotos o Galería; en computador, descarga).
