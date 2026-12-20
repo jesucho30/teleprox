@@ -1,5 +1,5 @@
 // Service worker: deja Teleprox funcionando sin internet.
-const CACHE = 'teleprox-v1';
+const CACHE = 'teleprox-v2';
 const ASSETS = ['./', 'index.html', 'styles.css', 'app.js', 'manifest.webmanifest',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png', 'icons/apple-touch-icon.png'];
 

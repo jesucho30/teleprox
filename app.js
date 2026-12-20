@@ -7,11 +7,12 @@ const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 /* ================= Ajustes ================= */
 const DEFAULTS = {
   fontSize: 40, speed: 110, lineHeight: 1.35, margin: 8, prompterHeight: 45, bgOpacity: 0.35,
-  guidePos: 22, align: 'left', textColor: '#ffffff', countdown: '3', quality: '1080',
+  guidePos: 22, align: 'left', textColor: '#ffffff', countdown: '3', quality: '1080', orientation: 'vertical', zoom: 1,
   mirrorText: false, flipText: false, autoScroll: true, showGuide: true, mirrorPreview: true,
   voiceMode: false, voiceThreshold: 0.06, facing: 'user', barCollapsed: false,
 };
 const settings = Object.assign({}, DEFAULTS, readJSON('teleprox.settings', {}));
+if (!['720', '1080'].includes(settings.quality)) settings.quality = '1080';
 const saveSettings = () => localStorage.setItem('teleprox.settings', JSON.stringify(settings));
 
 function readJSON(key, fallback) {
@@ -181,10 +182,8 @@ async function startCamera() {
   stopCamera();
   $('#cam-error').classList.add('hidden');
   if (!navigator.mediaDevices?.getUserMedia) return camError('Este navegador no permite usar la cámara. Abre Teleprox en Chrome (Android) o Safari (iPhone) desde una dirección https.');
-  const q = { '720': [1280, 720], '1080': [1920, 1080], '2160': [3840, 2160] }[settings.quality];
-  const portrait = innerHeight >= innerWidth;
-  const [w, h] = portrait ? [q[1], q[0]] : q;
-  const video = { facingMode: settings.facing, width: { ideal: w }, height: { ideal: h }, aspectRatio: { ideal: w / h }, frameRate: { ideal: 30 } };
+  const [w, h] = outSize();
+  const video = { facingMode: settings.facing, width: { ideal: w }, height: { ideal: h }, frameRate: { ideal: 30 } };
   const audio = { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
   try {
     stream = await navigator.mediaDevices.getUserMedia({ video, audio });
@@ -198,10 +197,88 @@ async function startCamera() {
   }
   if (!inStudio) return stopCamera();
   cam.srcObject = stream;
-  cam.classList.toggle('mirror', settings.facing === 'user' && settings.mirrorPreview);
   cam.play().catch(() => {});
+  setupStage();
   setupAudioMeter();
 }
+
+/* ===== Lienzo: lo que ves es exactamente lo que se graba (orientación + zoom) ===== */
+const stage = $('#stage'), sctx = stage.getContext('2d');
+const tiny = document.createElement('canvas'); tiny.width = 27; tiny.height = 48;
+const tctx = tiny.getContext('2d');
+let stageStream = null;
+function outSize() {
+  const long = settings.quality === '720' ? 1280 : 1920, short = settings.quality === '720' ? 720 : 1080;
+  return settings.orientation === 'horizontal' ? [long, short] : [short, long];
+}
+function setupStage() {
+  const [w, h] = outSize();
+  if (stage.width !== w || stage.height !== h) { stage.width = w; stage.height = h; }
+  tiny.width = settings.orientation === 'horizontal' ? 48 : 27; tiny.height = settings.orientation === 'horizontal' ? 27 : 48;
+  if (!stageStream && stage.captureStream) stageStream = stage.captureStream(30);
+  sctx.fillStyle = '#000'; sctx.fillRect(0, 0, w, h);
+}
+function zoomLimits() {
+  const vw = cam.videoWidth, vh = cam.videoHeight, W = stage.width, H = stage.height;
+  if (!vw) return { min: 0.3, cover: 1 };
+  const cover = Math.max(W / vw, H / vh), fit = Math.min(W / vw, H / vh);
+  return { min: fit / cover, cover };
+}
+function drawStage() {
+  const vw = cam.videoWidth, vh = cam.videoHeight;
+  if (!vw || !stream || cam.readyState < 2) return;
+  const W = stage.width, H = stage.height;
+  const { min, cover } = zoomLimits();
+  const z = Math.max(min, settings.zoom);
+  const sc = cover * z, dw = vw * sc, dh = vh * sc, dx = (W - dw) / 2, dy = (H - dh) / 2;
+  if (dw < W - 1 || dh < H - 1) {
+    // fondo difuminado para los bordes cuando alejas la imagen
+    const sw = W / cover, sh = H / cover;
+    tctx.drawImage(cam, (vw - sw) / 2, (vh - sh) / 2, sw, sh, 0, 0, tiny.width, tiny.height);
+    sctx.imageSmoothingEnabled = true; sctx.imageSmoothingQuality = 'low';
+    sctx.drawImage(tiny, 0, 0, W, H);
+    sctx.fillStyle = 'rgba(0,0,0,.35)'; sctx.fillRect(0, 0, W, H);
+  }
+  sctx.imageSmoothingQuality = 'high';
+  sctx.drawImage(cam, dx, dy, dw, dh);
+}
+function setZoom(z, announce) {
+  const { min } = zoomLimits();
+  settings.zoom = Math.round(Math.min(3, Math.max(min, z)) * 100) / 100;
+  saveSettings(); updateZoomUI(); syncSheet();
+  if (announce) toast(settings.zoom <= min + 0.001 ? 'Zoom: ver todo' : 'Zoom: ' + settings.zoom.toFixed(1) + 'x', 900);
+}
+function updateZoomUI() {
+  const { min } = zoomLimits();
+  let matched = false;
+  $$('#zoom-bar button').forEach(b => {
+    const v = b.dataset.z === 'min' ? min : parseFloat(b.dataset.z);
+    const on = !matched && Math.abs(v - Math.max(min, settings.zoom)) < 0.03;
+    if (on) matched = true;
+    b.classList.toggle('on', on);
+  });
+}
+$$('#zoom-bar button').forEach(b => b.addEventListener('click', () =>
+  setZoom(b.dataset.z === 'min' ? 0 : parseFloat(b.dataset.z), true)));
+// pellizcar para acercar/alejar
+const pinch = new Map(); let pinchStart = 0, pinchZoom = 1;
+const pdist = () => { const [a, b] = [...pinch.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
+stage.addEventListener('pointerdown', e => { pinch.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (pinch.size === 2) { pinchStart = pdist(); pinchZoom = Math.max(zoomLimits().min, settings.zoom); } });
+stage.addEventListener('pointermove', e => {
+  if (!pinch.has(e.pointerId)) return;
+  pinch.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (pinch.size === 2 && pinchStart) setZoom(pinchZoom * pdist() / pinchStart);
+});
+['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => stage.addEventListener(ev, e => { pinch.delete(e.pointerId); if (pinch.size < 2) pinchStart = 0; }));
+cam.addEventListener('loadedmetadata', updateZoomUI);
+
+function setOrientation(o) {
+  if (recorder?.state === 'recording') return toast('No se puede cambiar la orientación mientras grabas');
+  if (settings.orientation === o) return;
+  settings.orientation = o; saveSettings(); applySettings(); startCamera();
+  toast(o === 'vertical' ? 'Video vertical (9:16)' : 'Video horizontal (16:9)');
+}
+$('#btn-orient').onclick = () => setOrientation(settings.orientation === 'vertical' ? 'horizontal' : 'vertical');
 function camError(msg) { const el = $('#cam-error'); el.textContent = msg; el.classList.remove('hidden'); }
 function stopCamera() {
   if (stream) stream.getTracks().forEach(t => t.stop());
@@ -265,7 +342,10 @@ function applySettings() {
   $('#voice-pill').classList.toggle('hidden', !settings.voiceMode);
   $('#meter-th').style.bottom = Math.min(100, settings.voiceThreshold / 0.3 * 100) + '%';
   $('#scroll-bar').classList.toggle('collapsed', settings.barCollapsed);
-  cam.classList.toggle('mirror', settings.facing === 'user' && settings.mirrorPreview);
+  stage.classList.toggle('mirror', settings.facing === 'user' && settings.mirrorPreview);
+  $('#btn-orient').classList.toggle('h', settings.orientation === 'horizontal');
+  $('#orient-label').textContent = settings.orientation === 'horizontal' ? 'Horizontal' : 'Vertical';
+  updateZoomUI();
   syncSheet();
 }
 addEventListener('resize', () => inStudio && applySettings());
@@ -282,6 +362,7 @@ function loop(t) {
   if (!inStudio) return;
   const dt = lastT ? Math.min(0.1, (t - lastT) / 1000) : 0; lastT = t;
   updateMeter();
+  drawStage();
   if (playing && !holding && (!settings.voiceMode || talking)) {
     const linePx = settings.fontSize * settings.lineHeight;
     scrollPos += settings.speed * linePx / 220 * dt;
@@ -383,9 +464,10 @@ function cancelCountdown() { clearInterval(cdTimer); cdTimer = null; $('#countdo
 function startRecording() {
   const mime = pickMime();
   if (mime === null) return toast('Este navegador no puede grabar video');
-  const q = { '720': 4e6, '1080': 8e6, '2160': 20e6 }[settings.quality];
-  try { recorder = new MediaRecorder(stream, mime ? { mimeType: mime, videoBitsPerSecond: q } : undefined); }
-  catch { recorder = new MediaRecorder(stream); }
+  const q = { '720': 4e6, '1080': 8e6 }[settings.quality];
+  const recStream = stageStream ? new MediaStream([...stageStream.getVideoTracks(), ...stream.getAudioTracks()]) : stream;
+  try { recorder = new MediaRecorder(recStream, mime ? { mimeType: mime, videoBitsPerSecond: q } : undefined); }
+  catch { recorder = new MediaRecorder(recStream); }
   recMime = recorder.mimeType || mime || 'video/webm';
   chunks = [];
   recorder.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
@@ -393,7 +475,7 @@ function startRecording() {
   recorder.start(1000);
   recStart = performance.now();
   recThumb = grabThumb();
-  $('#btn-rec').classList.add('recording'); $('#rec-time').classList.add('live');
+  $('#btn-rec').classList.add('recording'); $('#rec-time').classList.add('live'); $('#btn-orient').disabled = true;
   recTimer = setInterval(() => $('#rec-time').textContent = fmtTime((performance.now() - recStart) / 1000), 250);
   if (settings.autoScroll) setPlaying(true);
 }
@@ -401,7 +483,7 @@ function stopRecording() {
   if (!recorder || recorder.state === 'inactive') return;
   recorder.stop();
   clearInterval(recTimer);
-  $('#btn-rec').classList.remove('recording'); $('#rec-time').classList.remove('live');
+  $('#btn-rec').classList.remove('recording'); $('#rec-time').classList.remove('live'); $('#btn-orient').disabled = false;
   setPlaying(false);
 }
 async function finishRecording() {
@@ -417,10 +499,10 @@ async function finishRecording() {
 }
 function grabThumb() {
   try {
-    const w = cam.videoWidth, h = cam.videoHeight; if (!w) return '';
+    const w = stage.width, h = stage.height; if (!cam.videoWidth) return '';
     const sc = 320 / Math.max(w, h);
     const c = document.createElement('canvas'); c.width = w * sc; c.height = h * sc;
-    c.getContext('2d').drawImage(cam, 0, 0, c.width, c.height);
+    c.getContext('2d').drawImage(stage, 0, 0, c.width, c.height);
     return c.toDataURL('image/jpeg', 0.7);
   } catch { return ''; }
 }
@@ -474,7 +556,7 @@ $('#btn-sheet-close').onclick = () => $('#sheet').classList.add('hidden');
 $('#sheet').addEventListener('click', e => { if (e.target.id === 'sheet') $('#sheet').classList.add('hidden'); });
 const fmtOut = {
   fontSize: v => v + ' px', speed: v => v, lineHeight: v => (+v).toFixed(2), margin: v => v + '%', prompterHeight: v => v + '%',
-  bgOpacity: v => Math.round(v * 100) + '%', guidePos: v => v + '%', voiceThreshold: v => (+v).toFixed(2),
+  bgOpacity: v => Math.round(v * 100) + '%', zoom: v => (+v).toFixed(2) + 'x', guidePos: v => v + '%', voiceThreshold: v => (+v).toFixed(2),
 };
 function syncSheet() {
   $$('#sheet [data-key]').forEach(el => {
@@ -492,6 +574,7 @@ $$('#sheet input[data-key]').forEach(el => el.addEventListener('input', () => {
 }));
 $$('#sheet .seg').forEach(seg => $$('button', seg).forEach(b => b.addEventListener('click', () => {
   const k = seg.dataset.key; const prevQ = settings.quality;
+  if (k === 'orientation') return setOrientation(b.dataset.v);
   settings[k] = b.dataset.v; saveSettings(); applySettings();
   if (k === 'quality' && prevQ !== settings.quality) {
     if (recorder?.state === 'recording') toast('La calidad se aplicará en la próxima grabación');

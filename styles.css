@@ -86,8 +86,9 @@ input, textarea { font: inherit; color: inherit; }
 
 /* ---------- estudio ---------- */
 .studio { padding: 0; background: #000; overflow: hidden; touch-action: manipulation; }
-.cam { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; background: #000; }
-.cam.mirror { transform: scaleX(-1); }
+.cam-src { position: absolute; left: 0; top: 0; width: 2px; height: 2px; opacity: 0; pointer-events: none; }
+.stage { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #000; touch-action: none; }
+.stage.mirror { transform: scaleX(-1); }
 .cam-error { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; padding: 30px; color: var(--muted); }
 
 .prompter { position: absolute; left: 0; right: 0; top: 0; height: 45%; overflow: hidden;
@@ -138,7 +139,16 @@ input, textarea { font: inherit; color: inherit; }
 .scroll-bar.collapsed > :not(#btn-scroll) { display: none; }
 .scroll-bar.collapsed { padding: 6px; }
 
-.rec-bar { display: flex; align-items: center; gap: 22px; padding: 8px 18px; }
+.rec-bar { display: flex; align-items: center; gap: 18px; padding: 8px 18px; }
+.orient-btn { display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 52px; }
+.orient-btn small { font-size: .62rem; color: #ddd; }
+.o-ico { display: block; width: 14px; height: 22px; border: 2px solid #fff; border-radius: 3px; transition: all .2s; }
+.orient-btn.h .o-ico { width: 22px; height: 14px; margin: 4px 0; }
+.orient-btn:disabled { opacity: .4; }
+.zoom-bar { display: flex; gap: 6px; background: rgba(20,20,28,.55); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); padding: 4px; border-radius: 999px; }
+.zoom-bar button { min-width: 40px; padding: 6px 10px; border-radius: 999px; font-size: .78rem; font-weight: 700; color: #ddd; }
+.zoom-bar button.on { background: #fff; color: #111; }
+.zoom-bar .val { padding: 6px 8px; font-size: .78rem; color: var(--yellow); }
 .rec-time { min-width: 60px; font-variant-numeric: tabular-nums; font-weight: 600; }
 .rec-time.live::before { content: "● "; color: var(--red); }
 .rec-btn { width: 62px; height: 62px; border-radius: 50%; border: 4px solid #fff; display: grid; place-items: center; }
@@ -155,6 +165,7 @@ input, textarea { font: inherit; color: inherit; }
   .circle, .scroll-btn { width: 42px; height: 42px; font-size: 1.4rem; }
   .rec-btn { width: 54px; height: 54px; } .rec-btn span { width: 38px; height: 38px; }
   .speed { min-width: 0; } .speed small { display: none; }
+  .zoom-bar { position: absolute; left: auto; right: 150px; top: calc(var(--safe-t) + 10px); }
   #voice-pill { position: absolute; bottom: 10px; right: 150px; white-space: nowrap; }
   .float.tr { right: calc(var(--safe-r) + 140px); }
   .studio-side { right: calc(var(--safe-r) + 140px); bottom: calc(var(--safe-b) + 50px); }

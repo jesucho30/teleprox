@@ -64,7 +64,8 @@
 
 <!-- ============ ESTUDIO ============ -->
 <section id="screen-studio" class="screen studio">
-  <video id="cam" class="cam" autoplay playsinline muted></video>
+  <video id="cam" class="cam-src" autoplay playsinline muted></video>
+  <canvas id="stage" class="stage"></canvas>
   <div id="cam-error" class="cam-error hidden"></div>
 
   <div id="prompter" class="prompter">
@@ -87,6 +88,13 @@
   <div class="studio-bottom">
     <div id="voice-pill" class="pill hidden">🎙 Esperando voz…</div>
 
+    <div id="zoom-bar" class="zoom-bar" role="group" aria-label="Zoom">
+      <button data-z="min" type="button">Ver todo</button>
+      <button data-z="1" type="button">1x</button>
+      <button data-z="1.5" type="button">1.5x</button>
+      <button data-z="2" type="button">2x</button>
+    </div>
+
     <div id="scroll-bar" class="panel scroll-bar">
       <button id="btn-scroll" class="scroll-btn" type="button"><span id="scroll-ico">▶</span><small>Scroll</small></button>
       <button id="btn-slower" class="circle minus" type="button" aria-label="Más lento">−</button>
@@ -96,6 +104,7 @@
     </div>
 
     <div class="panel rec-bar">
+      <button id="btn-orient" class="orient-btn" type="button" aria-label="Orientación del video"><span class="o-ico"></span><small id="orient-label">Vertical</small></button>
       <span id="rec-time" class="rec-time">00:00</span>
       <button id="btn-rec" class="rec-btn" type="button" aria-label="Grabar"><span></span></button>
       <button id="btn-flip" class="icon-btn" type="button" aria-label="Cambiar cámara">⟲</button>
@@ -121,8 +130,11 @@
           <div class="seg" data-key="textColor"><button data-v="#ffffff">Blanco</button><button data-v="#ffe14d">Amarillo</button><button data-v="#7CFFB2">Verde</button></div></div>
         <div class="row"><span>Cuenta regresiva</span>
           <div class="seg" data-key="countdown"><button data-v="0">No</button><button data-v="3">3 s</button><button data-v="5">5 s</button><button data-v="10">10 s</button></div></div>
+        <div class="row"><span>Orientación del video</span>
+          <div class="seg" data-key="orientation"><button data-v="vertical">▯ Vertical</button><button data-v="horizontal">▭ Horizontal</button></div></div>
         <div class="row"><span>Calidad de video</span>
-          <div class="seg" data-key="quality"><button data-v="720">720p</button><button data-v="1080">1080p</button><button data-v="2160">4K</button></div></div>
+          <div class="seg" data-key="quality"><button data-v="720">720p</button><button data-v="1080">1080p</button></div></div>
+        <label class="row"><span>Zoom de la cámara <output data-for="zoom"></output></span><input type="range" data-key="zoom" min="0.3" max="3" step="0.05"></label>
 
         <label class="row check"><span>Texto en espejo (para vidrio reflector)</span><input type="checkbox" data-key="mirrorText"></label>
         <label class="row check"><span>Texto invertido vertical</span><input type="checkbox" data-key="flipText"></label>
