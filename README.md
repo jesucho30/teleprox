@@ -1,0 +1,27 @@
+# Teleprox
+
+Teleprompter con cámara selfie como app web instalable (PWA). Sin servidor: guiones, ajustes y videos se guardan en el propio teléfono.
+
+## Funciones
+- Al entrar al estudio se enciende la cámara frontal (botón ⟲ para cambiar a la trasera).
+- Texto sobre la cámara, cerca del lente, con línea de lectura.
+- Scroll automático, velocidad −/+ (mantén presionado para cambiar rápido), tocar el texto pausa o reanuda, arrastrar mueve el texto.
+- Ajustes: tamaño de letra, velocidad, interlineado, márgenes, alto del área de texto, oscurecer fondo, posición de la línea de lectura, alineación, color, espejo horizontal o vertical (para vidrio reflector), cuenta regresiva, calidad 720p/1080p/4K.
+- Modo voz: el texto avanza solo cuando hablas (medidor de micrófono con sensibilidad ajustable).
+- La pantalla no se apaga mientras estás en el estudio.
+- Videos guardados en el teléfono (IndexedDB), con galería, reproducción, borrar y "Guardar en el teléfono" (menú compartir → Fotos o Galería; en computador, descarga).
+- Teclado o control Bluetooth: Espacio = scroll, ↑/↓ = velocidad, R = grabar, Re Pág/Av Pág = mover el texto.
+- Funciona sin internet después de la primera carga.
+
+## Probar en el computador
+```
+python -m http.server 5180 --directory .
+```
+y abrir http://localhost:5180
+
+## Instalar en el celular
+La cámara y la instalación necesitan **https**. Publica esta carpeta en cualquier hosting estático (GitHub Pages, Netlify, Vercel, Cloudflare Pages) y abre la dirección en el celular:
+- **Android (Chrome):** botón "⬇ Instalar" dentro de la app, o menú ⋮ → *Instalar app*.
+- **iPhone (Safari):** Compartir → *Agregar a inicio*.
+
+Al publicar una versión nueva, cambia `CACHE` en `sw.js` (por ejemplo `teleprox-v2`).

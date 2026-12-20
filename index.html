@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <title>Teleprox</title>
+  <meta name="description" content="Teleprompter con cámara selfie: lee tu guion mientras grabas.">
+  <meta name="theme-color" content="#0b0b12">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Teleprox">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon-192.png" type="image/png">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<!-- ============ INICIO ============ -->
+<section id="screen-home" class="screen active">
+  <header class="topbar">
+    <div class="brand"><img src="icons/icon-192.png" alt=""><span>Teleprox</span></div>
+    <button id="btn-install" class="chip hidden" type="button">⬇ Instalar</button>
+  </header>
+
+  <nav class="tabs" role="tablist">
+    <button class="tab active" data-tab="scripts" role="tab">Guiones</button>
+    <button class="tab" data-tab="library" role="tab">Grabaciones</button>
+  </nav>
+
+  <div id="tab-scripts" class="tab-panel active">
+    <button id="btn-new-script" class="btn primary block" type="button">＋ Nuevo guion</button>
+    <ul id="script-list" class="card-list"></ul>
+    <p id="scripts-empty" class="empty hidden">Aún no tienes guiones. Crea el primero.</p>
+  </div>
+
+  <div id="tab-library" class="tab-panel">
+    <p id="storage-info" class="muted small"></p>
+    <ul id="video-list" class="video-grid"></ul>
+    <p id="videos-empty" class="empty hidden">Tus grabaciones aparecerán aquí. Se guardan solo en este teléfono.</p>
+  </div>
+
+  <div id="ios-hint" class="ios-hint hidden">
+    Para instalar en iPhone: toca <b>Compartir</b> <span aria-hidden="true">⎋</span> y luego <b>Agregar a inicio</b>.
+    <button class="x" type="button" aria-label="Cerrar">✕</button>
+  </div>
+</section>
+
+<!-- ============ EDITOR ============ -->
+<section id="screen-editor" class="screen">
+  <header class="topbar">
+    <button class="icon-btn" data-go="home" type="button" aria-label="Volver">‹</button>
+    <input id="script-title" class="title-input" type="text" placeholder="Título del guion" maxlength="80">
+    <button id="btn-delete-script" class="icon-btn danger" type="button" aria-label="Eliminar guion">🗑</button>
+  </header>
+  <textarea id="script-text" class="script-text" placeholder="Escribe o pega aquí tu guion…"></textarea>
+  <footer class="editor-foot">
+    <span id="script-stats" class="muted small">0 palabras</span>
+    <button id="btn-paste" class="btn ghost" type="button">Pegar</button>
+    <button id="btn-to-studio" class="btn rec" type="button">● Grabar</button>
+  </footer>
+</section>
+
+<!-- ============ ESTUDIO ============ -->
+<section id="screen-studio" class="screen studio">
+  <video id="cam" class="cam" autoplay playsinline muted></video>
+  <div id="cam-error" class="cam-error hidden"></div>
+
+  <div id="prompter" class="prompter">
+    <div id="prompter-scroll" class="prompter-scroll">
+      <div id="prompter-text" class="prompter-text"></div>
+    </div>
+    <div id="guide" class="guide"></div>
+  </div>
+
+  <button class="icon-btn float tl" id="btn-studio-back" type="button" aria-label="Volver">‹</button>
+  <button class="icon-btn float tr" id="btn-settings" type="button" aria-label="Ajustes">⚙</button>
+
+  <div id="countdown" class="countdown hidden">3</div>
+
+  <div class="studio-side">
+    <button id="btn-voice" class="icon-btn round" type="button" aria-label="Control por voz" title="Desplazar al hablar">🎙</button>
+    <div class="meter"><div id="meter-fill"></div><div id="meter-th"></div></div>
+  </div>
+
+  <div class="studio-bottom">
+    <div id="voice-pill" class="pill hidden">🎙 Esperando voz…</div>
+
+    <div id="scroll-bar" class="panel scroll-bar">
+      <button id="btn-scroll" class="scroll-btn" type="button"><span id="scroll-ico">▶</span><small>Scroll</small></button>
+      <button id="btn-slower" class="circle minus" type="button" aria-label="Más lento">−</button>
+      <div class="speed"><b id="speed-val">110</b><small>Velocidad</small></div>
+      <button id="btn-faster" class="circle plus" type="button" aria-label="Más rápido">+</button>
+      <button id="btn-hide-bar" class="mini-x" type="button" aria-label="Ocultar controles">✕</button>
+    </div>
+
+    <div class="panel rec-bar">
+      <span id="rec-time" class="rec-time">00:00</span>
+      <button id="btn-rec" class="rec-btn" type="button" aria-label="Grabar"><span></span></button>
+      <button id="btn-flip" class="icon-btn" type="button" aria-label="Cambiar cámara">⟲</button>
+    </div>
+  </div>
+
+  <!-- Ajustes -->
+  <div id="sheet" class="sheet hidden" role="dialog" aria-label="Ajustes">
+    <div class="sheet-card">
+      <div class="sheet-head"><b>Ajustes del teleprompter</b><button id="btn-sheet-close" class="icon-btn" type="button">✕</button></div>
+      <div class="sheet-body">
+        <label class="row"><span>Tamaño de letra <output data-for="fontSize"></output></span><input type="range" data-key="fontSize" min="16" max="96" step="1"></label>
+        <label class="row"><span>Velocidad <output data-for="speed"></output></span><input type="range" data-key="speed" min="10" max="400" step="5"></label>
+        <label class="row"><span>Interlineado <output data-for="lineHeight"></output></span><input type="range" data-key="lineHeight" min="1" max="2.2" step="0.05"></label>
+        <label class="row"><span>Margen lateral <output data-for="margin"></output></span><input type="range" data-key="margin" min="0" max="30" step="1"></label>
+        <label class="row"><span>Alto del área de texto <output data-for="prompterHeight"></output></span><input type="range" data-key="prompterHeight" min="20" max="100" step="1"></label>
+        <label class="row"><span>Oscurecer fondo <output data-for="bgOpacity"></output></span><input type="range" data-key="bgOpacity" min="0" max="0.95" step="0.05"></label>
+        <label class="row"><span>Línea de lectura <output data-for="guidePos"></output></span><input type="range" data-key="guidePos" min="0" max="70" step="1"></label>
+
+        <div class="row"><span>Alineación</span>
+          <div class="seg" data-key="align"><button data-v="left">Izq.</button><button data-v="center">Centro</button><button data-v="right">Der.</button></div></div>
+        <div class="row"><span>Color del texto</span>
+          <div class="seg" data-key="textColor"><button data-v="#ffffff">Blanco</button><button data-v="#ffe14d">Amarillo</button><button data-v="#7CFFB2">Verde</button></div></div>
+        <div class="row"><span>Cuenta regresiva</span>
+          <div class="seg" data-key="countdown"><button data-v="0">No</button><button data-v="3">3 s</button><button data-v="5">5 s</button><button data-v="10">10 s</button></div></div>
+        <div class="row"><span>Calidad de video</span>
+          <div class="seg" data-key="quality"><button data-v="720">720p</button><button data-v="1080">1080p</button><button data-v="2160">4K</button></div></div>
+
+        <label class="row check"><span>Texto en espejo (para vidrio reflector)</span><input type="checkbox" data-key="mirrorText"></label>
+        <label class="row check"><span>Texto invertido vertical</span><input type="checkbox" data-key="flipText"></label>
+        <label class="row check"><span>Iniciar scroll al grabar</span><input type="checkbox" data-key="autoScroll"></label>
+        <label class="row check"><span>Mostrar línea de lectura</span><input type="checkbox" data-key="showGuide"></label>
+        <label class="row check"><span>Vista previa en espejo (cámara frontal)</span><input type="checkbox" data-key="mirrorPreview"></label>
+        <label class="row check"><span>Desplazar solo cuando hablo (voz)</span><input type="checkbox" data-key="voiceMode"></label>
+        <label class="row"><span>Sensibilidad de voz <output data-for="voiceThreshold"></output></span><input type="range" data-key="voiceThreshold" min="0.01" max="0.3" step="0.01"></label>
+
+        <button id="btn-reset-top" class="btn ghost block" type="button">⤒ Volver al inicio del texto</button>
+        <button id="btn-edit-from-studio" class="btn ghost block" type="button">✎ Editar guion</button>
+        <p class="muted small">Atajos con teclado o control Bluetooth: Espacio = scroll, ↑/↓ = velocidad, R = grabar, Re Pág/Av Pág = mover texto.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ REVISIÓN / REPRODUCTOR ============ -->
+<div id="review" class="modal hidden" role="dialog" aria-label="Grabación">
+  <div class="modal-card">
+    <video id="review-video" controls playsinline></video>
+    <p id="review-meta" class="muted small"></p>
+    <div class="modal-actions">
+      <button id="btn-save-device" class="btn primary" type="button">⬇ Guardar en el teléfono</button>
+      <button id="btn-review-delete" class="btn ghost danger" type="button">Eliminar</button>
+      <button id="btn-review-close" class="btn ghost" type="button">Listo</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast" class="toast hidden"></div>
+
+<script src="app.js"></script>
+</body>
+</html>
