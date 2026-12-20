@@ -20,6 +20,10 @@ python -m http.server 5180 --directory .
 y abrir http://localhost:5180
 
 ## Instalar en el celular
+**Android (APK):** [descargar Teleprox.apk](https://github.com/jesucho30/teleprox/releases/latest/download/Teleprox.apk)
+
+**App web:** https://jesucho30.github.io/teleprox/
+
 La cámara y la instalación necesitan **https**. Publica esta carpeta en cualquier hosting estático (GitHub Pages, Netlify, Vercel, Cloudflare Pages) y abre la dirección en el celular:
 - **Android (Chrome):** botón "⬇ Instalar" dentro de la app, o menú ⋮ → *Instalar app*.
 - **iPhone (Safari):** Compartir → *Agregar a inicio*.
